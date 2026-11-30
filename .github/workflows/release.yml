@@ -48,16 +48,19 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           PKG=$(node -p "require('./package.json').name")
-          PREV=$(gh release view --json tagName -q .tagName)
+          PREV=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
           REPO_URL="https://github.com/$GITHUB_REPOSITORY"
           {
             echo "## What's Changed"
             sed -n "/^## $VERSION\$/,/^## /{/^## /!p;}" CHANGELOG.md | sed 's/^### /#### /'
-            echo
-            echo "---"
-            echo
-            echo "**Full Changelog**: $REPO_URL/compare/$PREV...$VERSION"
-            echo "**Npm diff**: [\`$PREV...$VERSION\`](https://npmfs.com/compare/$PKG/$PREV/$VERSION/)"
+            if [ -n "$PREV" ]; then
+              echo
+              echo "---"
+              echo
+              echo "**Full Changelog**: $REPO_URL/compare/$PREV...$VERSION"
+              echo
+              echo "**NPM Diff**: [$PREV...$VERSION](https://npmfs.com/compare/$PKG/$PREV/$VERSION/)"
+            fi
           } > release-notes.md
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "Release $VERSION" --notes-file release-notes.md
         env:
