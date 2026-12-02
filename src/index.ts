@@ -27,6 +27,8 @@ const RNCImageEditor: Spec = NativeRNCImageEditor
 type CropResultWithoutBase64 = Omit<CropResult, 'base64'>;
 type ImageCropDataWithoutBase64 = Omit<ImageCropData, 'includeBase64'>;
 
+export type { ImageCropData, CropResult } from './types.ts';
+
 function toHeadersObject(
   headers: ImageCropData['headers']
 ): Record<string, string> | undefined {

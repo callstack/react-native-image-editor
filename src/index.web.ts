@@ -151,4 +151,6 @@ class ImageEditor {
   }
 }
 
+export type { ImageCropData, CropResult } from './types.ts';
+
 export default ImageEditor;
