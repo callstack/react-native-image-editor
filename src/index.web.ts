@@ -131,12 +131,18 @@ class ImageEditor {
             get uri() {
               return getDataUri();
             },
-            get base64() {
-              // strip the `data:image/xxx;base64,` prefix (to align with
-              // iOS/Android platform behavior)
-              return getDataUri().split(',')[1] ?? '';
-            },
           };
+
+          if (cropData.includeBase64) {
+            Object.defineProperty(result, 'base64', {
+              get() {
+                // strip the `data:image/xxx;base64,` prefix (to align with
+                // iOS/Android platform behavior)
+                return getDataUri().split(',')[1] ?? '';
+              },
+              enumerable: true,
+            });
+          }
 
           return result;
         });
