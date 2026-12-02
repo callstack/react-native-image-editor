@@ -1,11 +1,21 @@
 import type { TurboModule } from 'react-native';
-import type {
-  Double,
-  Float,
-  Int32,
-  // @ts-expect-error TS2307 Cannot find module '../CodegenTypes'
-} from 'react-native/Libraries/Types/CodegenTypes';
 import { TurboModuleRegistry } from 'react-native';
+
+/**
+ * Codegen scalar aliases, declared locally instead of imported from
+ * `react-native/Libraries/Types/CodegenTypes`.
+ *
+ * That deep import has no resolvable types under React Native's own
+ * `exports` map (`./Libraries/*` sets `"types": null`), so importing it
+ * silently degrades every `Double`/`Float`/`Int32` below to `any` for this
+ * library *and* for every consumer of the published `.d.ts` — the whole
+ * numeric surface of the public API stops type-checking. Codegen matches
+ * these scalars by identifier name and does no module resolution, so local
+ * aliases produce a byte-identical schema.
+ */
+type Double = number;
+type Float = number;
+type Int32 = number;
 
 export interface Spec extends TurboModule {
   cropImage(
