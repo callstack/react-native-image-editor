@@ -248,7 +248,16 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
 
             return@use try {
                 val rect = Rect(left, top, right, bottom)
-                decoder.decodeRegion(rect, outOptions)
+                val decoded = decoder.decodeRegion(rect, outOptions)
+                if (decoded == null || orientation == 0) {
+                    decoded
+                } else {
+                    // `BitmapRegionDecoder` crops raw, un-rotated pixels, so the crop has to be
+                    // rotated into display orientation. Rotating the pixels rather than leaving
+                    // it to an Exif tag means the output is upright for formats that carry no
+                    // such tag, such as PNG and WebP.
+                    transformBitmap(decoded, Matrix().apply { postRotate(orientation.toFloat()) })
+                }
             } finally {
                 decoder.recycle()
             }
@@ -357,15 +366,17 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
             // The decoded region is the crop, only downsampled by whatever factor the decoder
             // actually applied: `decodeRegion` ignores `inSampleSize` below API 24.
             val cropScale = scale * region.width() / bitmap.width.toFloat()
-            val scaleMatrix = Matrix().apply { setScale(cropScale, cropScale) }
-            val filter = true
+            // Resize and rotate into display orientation in one step, so the written pixels are
+            // upright regardless of the format (PNG and WebP carry no Exif tag to fall back on).
+            val scaleMatrix =
+                Matrix().apply {
+                    setScale(cropScale, cropScale)
+                    if (orientation != 0) {
+                        postRotate(orientation.toFloat(), bitmap.width / 2f, bitmap.height / 2f)
+                    }
+                }
 
-            val cropped =
-                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, scaleMatrix, filter)
-            if (cropped !== bitmap) {
-                bitmap.recycle()
-            }
-            return cropped
+            return transformBitmap(bitmap, scaleMatrix)
         }
     }
 
@@ -564,6 +575,20 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
             )
 
         // Utils
+        /**
+         * Apply `matrix` to `source` and release `source` once the result is independent of it.
+         * `Bitmap.createBitmap` returns `source` itself when the matrix is an identity, which must
+         * not be recycled in that case.
+         */
+        private fun transformBitmap(source: Bitmap, matrix: Matrix): Bitmap {
+            val result =
+                Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+            if (result !== source) {
+                source.recycle()
+            }
+            return result
+        }
+
         private fun getResultMap(
             resizedImage: File,
             image: Bitmap,
@@ -623,6 +648,12 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                     newExif.setAttribute(attribute, value)
                 }
             }
+            // The crop is already rotated to display orientation, so the source's orientation
+            // must not be carried over on top of it.
+            newExif.setAttribute(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL.toString()
+            )
             newExif.saveAttributes()
         }
 
