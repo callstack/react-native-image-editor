@@ -1,4 +1,4 @@
-import type { ImageCropData, CropResult } from './types.ts';
+import type { CropResult, CropResultFor, ImageCropData } from './types.ts';
 
 const ERROR_PREFIX = 'ImageEditor: ';
 
@@ -76,13 +76,13 @@ function fetchImage(
 const DEFAULT_COMPRESSION_QUALITY = 0.9;
 
 class ImageEditor {
-  static cropImage(
+  // Signature shared with the native entry point via `CropImageFunction`
+  // (asserted in `src/__typetests__/index.ts`); `includeBase64` decides
+  // whether `base64` is part of the result.
+  static cropImage<B extends boolean = false>(
     imgSrc: string,
-    cropData: ImageCropData
-  ): Promise<CropResult> {
-    /**
-     * Returns a promise that resolves with the base64 encoded string of the cropped image
-     */
+    cropData: Omit<ImageCropData, 'includeBase64'> & { includeBase64?: B }
+  ): Promise<CropResultFor<B>> {
     return fetchImage(imgSrc, cropData.headers).then(
       function onfulfilledImgToCanvas(image) {
         const ext = cropData.format ?? 'jpeg';
@@ -144,13 +144,18 @@ class ImageEditor {
             });
           }
 
-          return result;
+          return result as CropResultFor<B>;
         });
       }
     );
   }
 }
 
-export type { ImageCropData, CropResult } from './types.ts';
+export type {
+  CropResultFor,
+  ImageCropData,
+  CropResult,
+  CropImageFunction,
+} from './types.ts';
 
 export default ImageEditor;

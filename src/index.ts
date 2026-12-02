@@ -8,7 +8,7 @@
 import { Platform } from 'react-native';
 import NativeRNCImageEditor from './NativeRNCImageEditor';
 import type { Spec } from './NativeRNCImageEditor';
-import type { ImageCropData, CropResult } from './types.ts';
+import type { ImageCropData, CropResultFor } from './types.ts';
 
 const LINKING_ERROR =
   `The package '@react-native-community/image-editor' doesn't seem to be linked. Make sure: \n\n` +
@@ -24,10 +24,7 @@ const RNCImageEditor: Spec = NativeRNCImageEditor
       },
     });
 
-type CropResultWithoutBase64 = Omit<CropResult, 'base64'>;
-type ImageCropDataWithoutBase64 = Omit<ImageCropData, 'includeBase64'>;
-
-export type { ImageCropData, CropResult } from './types.ts';
+export type { ImageCropData, CropResult, CropImageFunction } from './types.ts';
 
 function toHeadersObject(
   headers: ImageCropData['headers']
@@ -51,25 +48,19 @@ class ImageEditor {
    * cropped image from the cache path when you are done with it.
    */
 
-  // TS overload for better `base64` type inference (see: `src/__typetests__/index.ts`)
-  static cropImage(
+  /**
+   * The result type follows `includeBase64`: `base64` is required when it is
+   * `true`, absent when it is `false` or omitted, and optional when the value
+   * isn't statically known (see `CropImageFunction`).
+   */
+  static cropImage<B extends boolean = false>(
     uri: string,
-    cropData: ImageCropDataWithoutBase64
-  ): Promise<CropResultWithoutBase64>;
-  static cropImage(
-    uri: string,
-    cropData: ImageCropDataWithoutBase64 & { includeBase64: false }
-  ): Promise<CropResultWithoutBase64>;
-  static cropImage(
-    uri: string,
-    cropData: ImageCropDataWithoutBase64 & { includeBase64: true }
-  ): Promise<CropResultWithoutBase64 & { base64: string }>;
-
-  static cropImage(uri: string, cropData: ImageCropData): Promise<CropResult> {
+    cropData: Omit<ImageCropData, 'includeBase64'> & { includeBase64?: B }
+  ): Promise<CropResultFor<B>> {
     return RNCImageEditor.cropImage(uri, {
       ...cropData,
       headers: toHeadersObject(cropData.headers),
-    }) as Promise<CropResult>;
+    }) as Promise<CropResultFor<B>>;
   }
 }
 
