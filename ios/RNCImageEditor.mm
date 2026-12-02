@@ -76,8 +76,10 @@ RCT_EXPORT_MODULE()
  * @param imageRequest An image URL
  * @param cropData Dictionary with `offset`, `size` and `displaySize`.
  *        `offset` and `size` are relative to the full-resolution image size.
- *        `displaySize` is an optimization - if specified, the image will
- *        be scaled down to `displaySize` rather than `size`.
+ *        `displaySize` is the size the cropped image is scaled to. It is not a
+ *        decode-time optimization: the source is always decoded at full
+ *        resolution first (see the note above `loadImageWithURLRequest:`), and
+ *        `displaySize` is applied afterwards, to the already-decoded crop.
  *        All units are in px (not points).
  */
 - (void) cropImage:(NSString *)uri
@@ -110,6 +112,14 @@ RCT_EXPORT_MODULE()
     extension = params.format;
   }
 
+  // Decoded at full resolution on purpose (the two-argument loader resolves this to
+  // `size: CGSizeZero`). `offset`/`size` are in source pixels, and ImageIO has no
+  // equivalent of Android's BitmapRegionDecoder: it can only downsample the whole
+  // image, which would shrink the crop region with it. Taking a 100x100 crop from a
+  // 4000x3000 source downsampled to fit 100x100 would resample the crop from a region
+  // only a few px across. Downsampling to `displaySize` instead - what Android does in
+  // cropAndResizeTask - needs the source pixel size to rescale `offset`/`size` into
+  // downsampled space first, so it is not just a matter of passing a size here.
   [[_bridge moduleForName:@"ImageLoader" lazilyLoadIfNecessary:YES] loadImageWithURLRequest:imageRequest callback:^(NSError *error, UIImage *image) {
     if (error) {
       reject(@(error.code).stringValue, error.description, error);
