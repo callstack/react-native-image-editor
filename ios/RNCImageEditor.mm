@@ -98,6 +98,23 @@ RCT_EXPORT_MODULE()
         quality:@(data.quality().has_value() ? *data.quality() : DEFAULT_COMPRESSION_QUALITY)
         includeBase64:@(data.includeBase64().has_value() ? *data.includeBase64() : NO)
         headers: data.headers()];
+
+  // Validate before downloading and decoding anything: `quality` is only used when the
+  // result is encoded, so a bad value should fail in microseconds rather than after the
+  // whole source image has been transferred and decoded.
+  //
+  // `format` is deliberately not validated. A format other than `png`/`jpeg` is not an
+  // error here - it means "auto-detect from the URL", which is the documented default,
+  // and `webp` is in the public type - so there is no late error to hoist. Rejecting it
+  // would break existing callers on iOS while Android still writes webp.
+  //
+  // `offset`/`size` need no check either: codegen requires them, and validating them
+  // against the decoded dimensions cannot happen before the image is loaded.
+  if (params.quality > 1 || params.quality < 0) {
+    reject(RCTErrorUnspecified, @("quality must be a number between 0 and 1"), nil);
+    return;
+  }
+
   NSMutableURLRequest *imageRequest = [NSMutableURLRequest requestWithURL:[NSURL URLWithString: uri]];
   [params.headers enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
     if (value) {
@@ -123,10 +140,6 @@ RCT_EXPORT_MODULE()
   [[_bridge moduleForName:@"ImageLoader" lazilyLoadIfNecessary:YES] loadImageWithURLRequest:imageRequest callback:^(NSError *error, UIImage *image) {
     if (error) {
       reject(@(error.code).stringValue, error.description, error);
-      return;
-    }
-    if (params.quality > 1 || params.quality < 0) {
-      reject(RCTErrorUnspecified, @("quality must be a number between 0 and 1"), nil);
       return;
     }
 
