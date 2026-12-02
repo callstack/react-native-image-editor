@@ -99,7 +99,17 @@ class ImageEditor {
             throw new Error('Image cannot be created from canvas');
           }
 
-          let _path: string, _uri: string;
+          let _path: string;
+          let _dataUri: string | undefined;
+
+          // `canvas.toDataURL()` is expensive, so build the data URI only
+          // when `uri` or `base64` is actually read.
+          function getDataUri() {
+            if (_dataUri === undefined) {
+              _dataUri = canvas.toDataURL(type, quality);
+            }
+            return _dataUri;
+          }
 
           const result: CropResult = {
             width: canvas.width,
@@ -114,15 +124,17 @@ class ImageEditor {
               }
               return _path;
             },
+            // Unlike iOS/Android, the web has no file to point at, so `uri`
+            // is the data URI (see README) — usable directly as an `Image`
+            // `source`. `base64` stays the bare payload, as on the other
+            // platforms.
             get uri() {
-              return result.base64 as string;
+              return getDataUri();
             },
             get base64() {
-              if (!_uri) {
-                _uri = canvas.toDataURL(type, quality);
-              }
-              return _uri.split(',')[1];
-              // ^^^ remove `data:image/xxx;base64,` prefix (to align with iOS/Android platform behavior)
+              // strip the `data:image/xxx;base64,` prefix (to align with
+              // iOS/Android platform behavior)
+              return getDataUri().split(',')[1] ?? '';
             },
           };
 
