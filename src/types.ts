@@ -42,8 +42,9 @@ export type CropResultFor<B extends boolean> = [B] extends [true]
  * that isn't statically known → `base64?: string`, which is the honest
  * answer for a pre-typed `ImageCropData` variable.
  *
- * `src/__typetests__/index.ts` asserts both entry points implement it, so
- * the platforms can't drift apart silently.
+ * `src/__typetests__/index.ts` asserts both entry points declare this
+ * signature. It catches type drift only: each implementation's *behavior*
+ * (notably honoring `includeBase64`) needs a runtime test to cover it.
  */
 export type CropImageFunction = <B extends boolean = false>(
   uri: string,
