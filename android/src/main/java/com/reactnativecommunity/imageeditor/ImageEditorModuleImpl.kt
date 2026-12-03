@@ -359,8 +359,9 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
     private fun getOrientation(uri: Uri, headers: HashMap<String, Any>?): Int {
         val exif =
             try {
-                openBitmapInputStream(uri.toString(), headers)
-                    ?.let { input -> input.use { ExifInterface(BufferedInputStream(it)) } }
+                openBitmapInputStream(uri.toString(), headers)?.let { input ->
+                    input.use { ExifInterface(BufferedInputStream(it)) }
+                }
             } catch (e: IOException) {
                 // Images without Exif data are not decodable as Exif: treat them as upright
                 // rather than failing the crop.
