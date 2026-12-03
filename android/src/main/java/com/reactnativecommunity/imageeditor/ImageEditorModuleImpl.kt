@@ -100,12 +100,15 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
         externalCacheDir?.let { cleanDirectory(it) }
     }
 
-    /** Settle [promise] unless invalidation already claimed it. */
-    private fun settleOnce(promise: Promise, settle: (Promise) -> Unit) {
+    /**
+     * Settle [promise] unless invalidation already claimed it. Returns whether [settle] was called.
+     */
+    private fun settleOnce(promise: Promise, settle: (Promise) -> Unit): Boolean {
         val claimed = synchronized(pendingLock) { pendingPromises.remove(promise) }
         if (claimed) {
             settle(promise)
         }
+        return claimed
     }
 
     private fun cleanDirectory(directory: File) {
@@ -213,16 +216,31 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                 if (cropped == null) {
                     throw IOException("Cannot decode bitmap: $uri")
                 }
+                // The job doesn't suspend, so cancelling the scope doesn't stop it. Once
+                // invalidated, the promise is already rejected and the cache cleaned: don't write
+                // a new file.
+                if (synchronized(pendingLock) { isInvalidated }) {
+                    return@launch
+                }
                 val mimeType = getMimeType(outOptions, format)
                 val tempFile = createTempFile(reactContext, mimeType)
                 writeCompressedBitmapToFile(cropped, mimeType, tempFile, quality)
                 if (mimeType == MimeType.JPEG) {
                     copyExif(reactContext, Uri.parse(uri), tempFile)
                 }
-                settleOnce(promise) {
-                    it.resolve(getResultMap(tempFile, cropped, mimeType, includeBase64))
+                // Built before claiming the promise: if this throws, the catch below must still
+                // be able to reject it.
+                val result = getResultMap(tempFile, cropped, mimeType, includeBase64)
+                val resolved = settleOnce(promise) { it.resolve(result) }
+                if (!resolved) {
+                    // Invalidated while writing: the cleanup already ran, so nothing else would
+                    // remove this file until the next launch.
+                    tempFile.delete()
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Errors (e.g. OutOfMemoryError while decoding) must be turned into a rejection
+                // too: they don't extend Exception and would otherwise escape the coroutine and
+                // crash the app, leaving the promise unsettled.
                 settleOnce(promise) { it.reject(e) }
             }
         }
