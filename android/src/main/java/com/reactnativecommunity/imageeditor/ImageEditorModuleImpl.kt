@@ -58,9 +58,8 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
     private val moduleCoroutineScope = CoroutineScope(Dispatchers.Default)
 
     /**
-     * Crops whose promise has not settled yet, so invalidation can reject them. [isInvalidated]
-     * and the set are only touched under [pendingLock], which is never held while a promise is
-     * settled.
+     * Crops whose promise has not settled yet, so invalidation can reject them. [isInvalidated] and
+     * the set are only touched under [pendingLock], which is never held while a promise is settled.
      */
     private val pendingPromises = mutableSetOf<Promise>()
 
@@ -181,9 +180,7 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
             } else Pair(0, 0)
 
         val accepted =
-            synchronized(pendingLock) {
-                if (isInvalidated) false else pendingPromises.add(promise)
-            }
+            synchronized(pendingLock) { if (isInvalidated) false else pendingPromises.add(promise) }
         if (!accepted) {
             // `moduleCoroutineScope` is cancelled, so the job below would never start and the
             // promise would hang.
