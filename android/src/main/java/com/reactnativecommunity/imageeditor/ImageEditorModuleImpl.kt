@@ -637,8 +637,8 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
         }
 
         /**
-         * Create a temporary file in the app's internal cache directory. External storage is only
-         * a fallback for the rare case where there is no internal cache dir: a crop inherits the
+         * Create a temporary file in the app's internal cache directory. External storage is only a
+         * fallback for the rare case where there is no internal cache dir: a crop inherits the
          * original's Exif data, and external storage is readable by other apps on API <= 29.
          *
          * @param mimeType the MIME type of the file to create (image/ *)
