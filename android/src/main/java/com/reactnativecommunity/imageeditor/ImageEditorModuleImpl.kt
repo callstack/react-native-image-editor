@@ -222,9 +222,10 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                     BitmapRegionDecoder.newInstance(it)
                 } else {
                     @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
-                } ?: throw JSApplicationIllegalArgumentException(
-                    "Could not create bitmap decoder. Uri: $uri"
-                )
+                }
+                    ?: throw JSApplicationIllegalArgumentException(
+                        "Could not create bitmap decoder. Uri: $uri"
+                    )
 
             val imageHeight: Int = decoder.height
             val imageWidth: Int = decoder.width
@@ -288,9 +289,10 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                     BitmapRegionDecoder.newInstance(it)
                 } else {
                     @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
-                } ?: throw JSApplicationIllegalArgumentException(
-                    "Could not create bitmap decoder. Uri: $uri"
-                )
+                }
+                    ?: throw JSApplicationIllegalArgumentException(
+                        "Could not create bitmap decoder. Uri: $uri"
+                    )
 
             val orientation = getOrientation(reactContext, Uri.parse(uri))
             val (x, y) =
