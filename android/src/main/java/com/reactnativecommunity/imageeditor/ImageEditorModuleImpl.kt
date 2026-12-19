@@ -236,13 +236,20 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                     90 -> y to imageHeight - width - x
                     180 -> imageWidth - width - x to imageHeight - height - y
                     270 -> imageWidth - height - y to x
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> imageWidth - width - x to y
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> x to imageHeight - height - y
+                    ExifInterface.ORIENTATION_TRANSPOSE -> y to x
+                    ExifInterface.ORIENTATION_TRANSVERSE ->
+                        imageWidth - height - y to imageHeight - width - x
                     else -> x to y
                 }
 
             val (right, bottom) =
                 when (orientation) {
                     90,
-                    270 -> left + height to top + width
+                    270,
+                    ExifInterface.ORIENTATION_TRANSPOSE,
+                    ExifInterface.ORIENTATION_TRANSVERSE -> left + height to top + width
                     else -> left + width to top + height
                 }
 
@@ -300,19 +307,30 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                     90 -> yPos to decoder.height - rectWidth - xPos
                     270 -> decoder.width - rectHeight - yPos to xPos
                     180 -> decoder.width - rectWidth - xPos to decoder.height - rectHeight - yPos
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                        decoder.width - rectWidth - xPos to yPos
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL ->
+                        xPos to decoder.height - rectHeight - yPos
+                    ExifInterface.ORIENTATION_TRANSPOSE -> yPos to xPos
+                    ExifInterface.ORIENTATION_TRANSVERSE ->
+                        decoder.width - rectHeight - yPos to decoder.height - rectWidth - xPos
                     else -> xPos to yPos
                 }
 
             val (width, height) =
                 when (orientation) {
                     90,
-                    270 -> rectHeight to rectWidth
+                    270,
+                    ExifInterface.ORIENTATION_TRANSPOSE,
+                    ExifInterface.ORIENTATION_TRANSVERSE -> rectHeight to rectWidth
                     else -> rectWidth to rectHeight
                 }
             val (targetWidth, targetHeight) =
                 when (orientation) {
                     90,
-                    270 -> outputHeight to outputWidth
+                    270,
+                    ExifInterface.ORIENTATION_TRANSPOSE,
+                    ExifInterface.ORIENTATION_TRANSVERSE -> outputHeight to outputWidth
                     else -> outputWidth to outputHeight
                 }
 
@@ -588,6 +606,13 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                // Mirrored orientations: returned as the EXIF constants (2, 4, 5, 7), which
+                // can't collide with the degree values above.
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> ExifInterface.ORIENTATION_FLIP_VERTICAL
+                ExifInterface.ORIENTATION_TRANSPOSE -> ExifInterface.ORIENTATION_TRANSPOSE
+                ExifInterface.ORIENTATION_TRANSVERSE -> ExifInterface.ORIENTATION_TRANSVERSE
                 else -> 0
             }
         }
