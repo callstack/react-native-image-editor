@@ -6,6 +6,23 @@ export interface ImageSource {
   headers?: Record<string, string>;
 }
 
+// Landscape_<n>.jpg carries EXIF orientation <n>, https://github.com/recurser/exif-orientation-examples (MIT)
+const EXIF_SAMPLES_BASE_URL =
+  'https://raw.githubusercontent.com/recurser/exif-orientation-examples/master';
+
+export const EXIF_ORIENTATION_SOURCES: ImageSource[] = Array.from(
+  { length: 8 },
+  (_, i) => {
+    const orientation = i + 1;
+    return {
+      key: `exif-${orientation}`,
+      label: String(orientation),
+      description: `EXIF orientation ${orientation} (Landscape_${orientation}.jpg): the digit and the top/left/right/bottom labels should read correctly in the crop`,
+      uri: `${EXIF_SAMPLES_BASE_URL}/Landscape_${orientation}.jpg`,
+    };
+  }
+);
+
 export const PRESET_SOURCES: ImageSource[] = [
   {
     key: 'remote',
