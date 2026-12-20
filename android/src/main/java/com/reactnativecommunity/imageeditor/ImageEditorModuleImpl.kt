@@ -77,9 +77,10 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                 isInvalidated = true
                 pendingPromises.toList().also { pendingPromises.clear() }
             }
-        // Clean up before cancelling: `cleanTask` used to run on the scope cancelled here, so it
-        // was dispatched onto a dead job and never happened at all.
-        cleanTask()
+        // Clean up on a thread of its own: `cleanTask` used to run on the scope cancelled here, so
+        // it was dispatched onto a dead job and never happened at all. Not run inline either, since
+        // `invalidate` can be called on the UI or JS thread and this is disk I/O.
+        Thread(::cleanTask, "ImageEditorCacheCleanup").start()
         moduleCoroutineScope.cancel()
         // Settle the crops that scope will never get to finish, otherwise their promises would
         // hang forever.
@@ -91,8 +92,9 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
     /**
      * Cleans up the cache dirs (internal and, if available, external) of cropped image files. This
      * is run when the module is invalidated (i.e. app is shutting down) and when the module is
-     * instantiated, to handle the case where the app crashed. Not dispatched through
-     * [moduleCoroutineScope], since it has to outlive that scope being cancelled.
+     * instantiated, to handle the case where the app crashed. On invalidation it runs on its own
+     * thread, not through [moduleCoroutineScope], since it has to outlive that scope being
+     * cancelled.
      */
     private fun cleanTask() {
         cleanDirectory(reactContext.cacheDir)
