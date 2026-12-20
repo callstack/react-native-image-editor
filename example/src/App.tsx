@@ -28,7 +28,7 @@ import {
   ToggleRow,
 } from './components/ui';
 import type { SegmentOption } from './components/ui';
-import { PRESET_SOURCES } from './sources';
+import { EXIF_ORIENTATION_SOURCES, PRESET_SOURCES } from './sources';
 import type { ImageSource } from './sources';
 import { colors, radius, spacing } from './theme';
 import type { ImageCropData } from './types';
@@ -189,6 +189,15 @@ function Playground() {
     label: s.label,
     value: s.key,
   }));
+  const exifOptions: SegmentOption<string>[] = EXIF_ORIENTATION_SOURCES.map(
+    (s) => ({ label: s.label, value: s.key })
+  );
+  const selectSource = (key: string) =>
+    setSource(
+      [...PRESET_SOURCES, ...EXIF_ORIENTATION_SOURCES].find(
+        (s) => s.key === key
+      ) ?? source
+    );
 
   return (
     <View style={styles.screen}>
@@ -218,10 +227,16 @@ function Playground() {
             testID="sourcePicker"
             options={sourceOptions}
             value={source.key}
-            onChange={(key) =>
-              setSource(PRESET_SOURCES.find((s) => s.key === key) ?? source)
-            }
+            onChange={selectSource}
           />
+          <Field label="EXIF orientation">
+            <Segmented
+              testID="exifOrientationPicker"
+              options={exifOptions}
+              value={source.key}
+              onChange={selectSource}
+            />
+          </Field>
           {source.headers ? (
             <View style={styles.code}>
               {Object.entries(source.headers).map(([key, value]) => (

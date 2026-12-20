@@ -226,7 +226,7 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                 val tempFile = createTempFile(reactContext, mimeType)
                 writeCompressedBitmapToFile(cropped, mimeType, tempFile, quality)
                 if (mimeType == MimeType.JPEG) {
-                    copyExif(reactContext, Uri.parse(uri), tempFile)
+                    copyExif(readExif(uri, headers), uri, tempFile)
                 }
                 // Built before claiming the promise: if this throws, the catch below must still
                 // be able to reject it.
@@ -273,24 +273,34 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                     BitmapRegionDecoder.newInstance(it)
                 } else {
                     @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
-                } ?: throw Error("Could not create bitmap decoder. Uri: $uri")
+                }
+                    ?: throw JSApplicationIllegalArgumentException(
+                        "Could not create bitmap decoder. Uri: $uri"
+                    )
 
             val imageHeight: Int = decoder.height
             val imageWidth: Int = decoder.width
-            val orientation = getOrientation(reactContext, Uri.parse(uri))
+            val orientation = getOrientation(readExif(uri, headers))
 
             val (left, top) =
                 when (orientation) {
                     90 -> y to imageHeight - width - x
                     180 -> imageWidth - width - x to imageHeight - height - y
                     270 -> imageWidth - height - y to x
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> imageWidth - width - x to y
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> x to imageHeight - height - y
+                    ExifInterface.ORIENTATION_TRANSPOSE -> y to x
+                    ExifInterface.ORIENTATION_TRANSVERSE ->
+                        imageWidth - height - y to imageHeight - width - x
                     else -> x to y
                 }
 
             val (right, bottom) =
                 when (orientation) {
                     90,
-                    270 -> left + height to top + width
+                    270,
+                    ExifInterface.ORIENTATION_TRANSPOSE,
+                    ExifInterface.ORIENTATION_TRANSVERSE -> left + height to top + width
                     else -> left + width to top + height
                 }
 
@@ -337,27 +347,41 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                     BitmapRegionDecoder.newInstance(it)
                 } else {
                     @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
-                } ?: throw Error("Could not create bitmap decoder. Uri: $uri")
+                }
+                    ?: throw JSApplicationIllegalArgumentException(
+                        "Could not create bitmap decoder. Uri: $uri"
+                    )
 
-            val orientation = getOrientation(reactContext, Uri.parse(uri))
+            val orientation = getOrientation(readExif(uri, headers))
             val (x, y) =
                 when (orientation) {
                     90 -> yPos to decoder.height - rectWidth - xPos
                     270 -> decoder.width - rectHeight - yPos to xPos
                     180 -> decoder.width - rectWidth - xPos to decoder.height - rectHeight - yPos
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                        decoder.width - rectWidth - xPos to yPos
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL ->
+                        xPos to decoder.height - rectHeight - yPos
+                    ExifInterface.ORIENTATION_TRANSPOSE -> yPos to xPos
+                    ExifInterface.ORIENTATION_TRANSVERSE ->
+                        decoder.width - rectHeight - yPos to decoder.height - rectWidth - xPos
                     else -> xPos to yPos
                 }
 
             val (width, height) =
                 when (orientation) {
                     90,
-                    270 -> rectHeight to rectWidth
+                    270,
+                    ExifInterface.ORIENTATION_TRANSPOSE,
+                    ExifInterface.ORIENTATION_TRANSVERSE -> rectHeight to rectWidth
                     else -> rectWidth to rectHeight
                 }
             val (targetWidth, targetHeight) =
                 when (orientation) {
                     90,
-                    270 -> outputHeight to outputWidth
+                    270,
+                    ExifInterface.ORIENTATION_TRANSPOSE,
+                    ExifInterface.ORIENTATION_TRANSVERSE -> outputHeight to outputWidth
                     else -> outputWidth to outputHeight
                 }
 
@@ -415,6 +439,26 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                 return it
             }
             openRemoteInputStream(uri, headers)
+        }
+    }
+
+    /**
+     * Reads the EXIF data of the source image: from the file when the URI points to one, otherwise
+     * from the image stream (remote images, `data:` URIs, `content://` URIs without a file path).
+     * Remote images are in Fresco's disk cache by the time this is called, so they aren't
+     * downloaded again. Returns null if the EXIF data can't be read.
+     */
+    private fun readExif(uri: String, headers: HashMap<String, Any>?): ExifInterface? {
+        return try {
+            val file = getFileFromUri(reactContext, Uri.parse(uri))
+            if (file != null) {
+                ExifInterface(file.absolutePath)
+            } else {
+                openBitmapInputStream(uri, headers)?.use { ExifInterface(it) }
+            }
+        } catch (e: IOException) {
+            FLog.w(ReactConstants.TAG, "Couldn't read EXIF data of $uri", e)
+            null
         }
     }
 
@@ -620,12 +664,10 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
             return mimeType
         }
 
-        private fun getOrientation(context: Context, uri: Uri): Int {
-            val file = getFileFromUri(context, uri)
-            if (file == null) {
+        private fun getOrientation(exif: ExifInterface?): Int {
+            if (exif == null) {
                 return 0
             }
-            val exif = ExifInterface(file.absolutePath)
             return when (
                 exif.getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
@@ -635,18 +677,23 @@ class ImageEditorModuleImpl(private val reactContext: ReactApplicationContext) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                // Mirrored orientations: returned as the EXIF constants (2, 4, 5, 7), which
+                // can't collide with the degree values above.
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> ExifInterface.ORIENTATION_FLIP_VERTICAL
+                ExifInterface.ORIENTATION_TRANSPOSE -> ExifInterface.ORIENTATION_TRANSPOSE
+                ExifInterface.ORIENTATION_TRANSVERSE -> ExifInterface.ORIENTATION_TRANSVERSE
                 else -> 0
             }
         }
 
         @Throws(IOException::class)
-        private fun copyExif(context: Context, oldImage: Uri, newFile: File) {
-            val oldFile = getFileFromUri(context, oldImage)
-            if (oldFile == null) {
-                FLog.w(ReactConstants.TAG, "Couldn't get real path for uri: $oldImage")
+        private fun copyExif(oldExif: ExifInterface?, oldImage: String, newFile: File) {
+            if (oldExif == null) {
+                FLog.w(ReactConstants.TAG, "Couldn't read EXIF data of uri: $oldImage")
                 return
             }
-            val oldExif = ExifInterface(oldFile.absolutePath)
             val newExif = ExifInterface(newFile.absolutePath)
             for (attribute in EXIF_ATTRIBUTES) {
                 val value = oldExif.getAttribute(attribute)
